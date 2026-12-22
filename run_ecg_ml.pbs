@@ -1,0 +1,38 @@
+#!/bin/bash
+# Multi-label ECG classifier on PTB-XL + Chapman + CPSC (data_12lead/)
+# 12-lead vs Lead I: pooled split + leave-one-dataset-out, one seed per job.
+#
+#   qsub -v SEED=1 run_ecg_ml.pbs        (then SEED=2 ... 5)
+#   quick test first:  qsub -v SEED=1,TEST=1 run_ecg_ml.pbs
+#PBS -N ecg_ml
+#PBS -q regular
+#PBS -l select=1:ncpus=64:mem=64gb
+#PBS -l walltime=72:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+# 16 DataLoader workers prepare batches; the other 48 cores run the model (CPU-only nodes)
+export OMP_NUM_THREADS=48 MKL_NUM_THREADS=48
+
+SEED=${SEED:-1}
+OUT=ml_seed${SEED}
+NW=16
+EXTRA=""
+if [ -n "$TEST" ]; then OUT=ml_test; EXTRA="--limit 2000 --epochs 2"; fi
+
+echo "seed $SEED  host $(hostname)  started $(date)"
+python -c "import torch, sklearn; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())"
+
+for I in clin12 clinI; do
+  python train_multilabel.py --input $I --seed $SEED --out-root $OUT --workers $NW $EXTRA
+done
+for H in ptbxl chapman cpsc; do
+  for I in clin12 clinI; do
+    python train_multilabel.py --input $I --holdout $H --seed $SEED --out-root $OUT --workers $NW $EXTRA
+  done
+done
+
+python compare_multilabel.py $OUT
+echo "finished $(date)"

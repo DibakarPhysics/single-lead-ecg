@@ -1,0 +1,23 @@
+#!/bin/bash
+# Lead II models (pooled + 3 hospital holdouts) for several seeds in one job.
+#   qsub -v SEEDS="1 2 3" run_leadII.pbs
+#   qsub -v SEEDS="4 5"   run_leadII.pbs
+#PBS -N ecg_leadII
+#PBS -q regular
+#PBS -l select=1:ncpus=64:mem=64gb
+#PBS -l walltime=24:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+export OMP_NUM_THREADS=48 MKL_NUM_THREADS=48
+SEEDS=${SEEDS:-1}
+echo "seeds $SEEDS  host $(hostname)  started $(date)"
+for SEED in $SEEDS; do
+  python train_multilabel.py --input clinII --seed $SEED --out-root ml_seed$SEED --workers 16
+  for H in ptbxl chapman cpsc; do
+    python train_multilabel.py --input clinII --holdout $H --seed $SEED --out-root ml_seed$SEED --workers 16
+  done
+done
+echo "finished $(date)"

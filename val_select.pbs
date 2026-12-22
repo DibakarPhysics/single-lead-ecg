@@ -1,0 +1,23 @@
+#!/bin/bash
+# Validation-set lead selection + fixed-threshold sensitivity/specificity.
+# No training: it re-uses the saved best.pt of the 65 pooled ResNet models.
+#
+# Submit from ~/ecg/ecg_data:
+#   qsub val_select.pbs
+# If it stops early, submit it again: finished val_preds.npz files are kept.
+#PBS -N val_select
+#PBS -q regular
+#PBS -l select=1:ncpus=16:mem=32gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -o val_select.log
+
+cd "$PBS_O_WORKDIR"
+unset PYTHONPATH
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+
+echo "host $(hostname)  started $(date)"
+python -u val_lead_select.py --threads ${NCPUS:-16}
+echo "finished $(date)"

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Aggregate all seeds (12-lead, Lead I, Lead II) and redraw the figures.
+#   qsub make_figs.pbs
+#PBS -N ecg_figs
+#PBS -q regular
+#PBS -l select=1:ncpus=4:mem=16gb
+#PBS -l walltime=02:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+python aggregate_multilabel.py
+python make_figures.py

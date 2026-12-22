@@ -1,0 +1,37 @@
+#!/bin/bash
+# Robustness check: train other architectures on selected inputs (pooled split).
+# RUNS = list of arch:input pairs; seeds 1-5. Finished models are skipped, so a
+# stopped job can simply be submitted again.
+#
+#   qsub -v RUNS="cnnlstm:clin12 cnnlstm:clinI ..." run_arch.pbs
+#
+# Results go to ml_<arch>_seed<N>/pooled/<input>/   Progress: tail -3 arch_<first run>.log
+#PBS -N ecg_arch
+#PBS -q regular
+#PBS -l select=1:ncpus=64:mem=64gb
+#PBS -l walltime=72:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+export OMP_NUM_THREADS=48 MKL_NUM_THREADS=48
+
+RUNS=${RUNS:-"cnnlstm:clinI"}
+SEEDS=${SEEDS:-"1 2 3 4 5"}
+LOG=arch_$(echo $RUNS | cut -d' ' -f1 | tr ':' '_').log
+echo "runs $RUNS  seeds $SEEDS  host $(hostname)  started $(date)" | tee -a $LOG
+
+for R in $RUNS; do
+  ARCH=${R%%:*}; INPUT=${R##*:}
+  for SEED in $SEEDS; do
+    if [ -f ml_${ARCH}_seed$SEED/pooled/$INPUT/test_metrics.csv ]; then
+      echo "skip $ARCH $INPUT seed $SEED (done)" | tee -a $LOG; continue
+    fi
+    echo "=== $ARCH  $INPUT  seed $SEED  $(date)" | tee -a $LOG
+    python -u train_multilabel.py --arch $ARCH --input $INPUT --seed $SEED \
+           --out-root ml_${ARCH}_seed$SEED --workers 16 2>&1 \
+      | grep --line-buffered -v -e DtypeWarning -e "meta = pd.read_csv" | tee -a $LOG
+  done
+done
+echo "finished $(date)" | tee -a $LOG

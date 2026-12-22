@@ -1,0 +1,15 @@
+#!/bin/bash
+# Aggregate the CNN-LSTM and Inception1D runs and compare all three architectures.
+#   qsub arch_figs.pbs        Progress: cat arch_figs.log
+#PBS -N arch_figs
+#PBS -q regular
+#PBS -l select=1:ncpus=4:mem=32gb
+#PBS -l walltime=04:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+python -u aggregate_leads.py --pattern "ml_cnnlstm_seed*"   --prefix cnnlstm_   2>&1 | tee arch_figs.log
+python -u aggregate_leads.py --pattern "ml_inception_seed*" --prefix inception_ 2>&1 | tee -a arch_figs.log
+python -u compare_arch.py 2>&1 | tee -a arch_figs.log

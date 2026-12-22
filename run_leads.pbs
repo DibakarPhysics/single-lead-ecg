@@ -1,0 +1,39 @@
+#!/bin/bash
+# Single-lead models for the leads listed in LEADS: pooled split + 3 hospital
+# holdouts, seeds 1-5. Models that already finished are skipped, so a stopped
+# job can simply be submitted again.
+#
+#   qsub -v LEADS="V1 III V5 aVL V3" run_leads.pbs
+#   qsub -v LEADS="V2 aVF V6 aVR V4" run_leads.pbs
+#
+# Progress:  tail -3 leads_<first lead>.log
+#PBS -N ecg_leads
+#PBS -q regular
+#PBS -l select=1:ncpus=64:mem=64gb
+#PBS -l walltime=72:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+export OMP_NUM_THREADS=48 MKL_NUM_THREADS=48
+
+LEADS=${LEADS:-V1}
+SEEDS=${SEEDS:-"1 2 3 4 5"}
+LOG=leads_$(echo $LEADS | cut -d' ' -f1).log
+echo "leads $LEADS  seeds $SEEDS  host $(hostname)  started $(date)" | tee -a $LOG
+
+for L in $LEADS; do
+  for SEED in $SEEDS; do
+    for SPLIT in pooled ptbxl chapman cpsc; do
+      if [ $SPLIT = pooled ]; then DIR=pooled; ARG=""; else DIR=holdout_$SPLIT; ARG="--holdout $SPLIT"; fi
+      if [ -f ml_seed$SEED/$DIR/lead_$L/test_metrics.csv ]; then
+        echo "skip lead_$L seed $SEED $DIR (done)" | tee -a $LOG; continue
+      fi
+      echo "=== lead_$L  seed $SEED  $DIR  $(date)" | tee -a $LOG
+      python -u train_multilabel.py --input lead_$L --seed $SEED $ARG \
+             --out-root ml_seed$SEED --workers 16 2>&1 | grep --line-buffered -v -e DtypeWarning -e "meta = pd.read_csv" | tee -a $LOG
+    done
+  done
+done
+echo "finished $(date)" | tee -a $LOG

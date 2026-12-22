@@ -1,0 +1,15 @@
+#!/bin/bash
+# Combine all single-lead results over seeds and draw the 12-lead comparison figures.
+#   qsub lead_figs.pbs
+# Progress: cat lead_figs.log
+#PBS -N lead_figs
+#PBS -q regular
+#PBS -l select=1:ncpus=4:mem=32gb
+#PBS -l walltime=06:00:00
+#PBS -j oe
+cd $PBS_O_WORKDIR
+module load anaconda3
+source activate pinn
+unset PYTHONPATH
+python -u aggregate_leads.py 2>&1 | tee lead_figs.log
+python -u make_lead_figures.py 2>&1 | tee -a lead_figs.log
